@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type MatchRecommendation =
   | "strong_match"
@@ -47,13 +47,14 @@ type MatchResult = {
     experience: number;
     qualifications: number;
     responsibilities: number;
+    keywordAlignment: number;
   };
 };
 
 type MatchApiResponse = {
   success?: boolean;
-  match?: MatchResult;
-  result?: MatchResult;
+  result?: MatchResult | null;
+  updatedAt?: string;
   error?: string;
 };
 
@@ -65,7 +66,11 @@ function ResultList({
   emptyMessage: string;
 }) {
   if (!items || items.length === 0) {
-    return <p className="mt-3 text-sm text-gray-500">{emptyMessage}</p>;
+    return (
+      <p className="mt-3 text-sm text-gray-500">
+        {emptyMessage}
+      </p>
+    );
   }
 
   return (
@@ -84,10 +89,15 @@ function ResultList({
   );
 }
 
-function formatRecommendation(recommendation: MatchRecommendation) {
+function formatRecommendation(
+  recommendation: MatchRecommendation,
+) {
   return recommendation
     .split("_")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .map(
+      (word) =>
+        word.charAt(0).toUpperCase() + word.slice(1),
+    )
     .join(" ");
 }
 
@@ -107,59 +117,134 @@ function getScoreClass(score: number) {
   return "bg-red-100 text-red-700";
 }
 
-export default function MatchAnalysis({ jobId }: { jobId: number }) {
-  const [matchResult, setMatchResult] = useState<MatchResult | null>(null);
+export default function MatchAnalysis({
+  jobId,
+}: {
+  jobId: number;
+}) {
+  return <MatchPanel key={jobId} jobId={jobId} />;
+}
+
+function MatchPanel({ jobId }: { jobId: number }) {
+  const [matchResult, setMatchResult] =
+    useState<MatchResult | null>(null);
+
   const [isMatching, setIsMatching] = useState(false);
+
+  const [isLoadingMatch, setIsLoadingMatch] =
+    useState(true);
+
+  const [loadError, setLoadError] = useState("");
+
   const [error, setError] = useState("");
+
+  const [retryCount, setRetryCount] = useState(0);
+
+  // Retrieve the latest saved match when the page loads
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadSavedMatch() {
+      try {
+        const response = await fetch(
+          `/api/jobs/${jobId}/match`,
+          {
+            method: "GET",
+            cache: "no-store",
+            signal: controller.signal,
+          },
+        );
+
+        const data: MatchApiResponse =
+          await response.json();
+
+        if (!response.ok) {
+          throw new Error(
+            data.error || "Unable to load saved match.",
+          );
+        }
+
+        if (
+          data.result !== null &&
+          (
+            !data.result ||
+            typeof data.result.matchScore !== "number" ||
+            typeof data.result.recommendation !== "string"
+          )
+        ) {
+          throw new Error("Invalid saved match data.");
+        }
+
+        if (!controller.signal.aborted) {
+          setMatchResult(data.result);
+        }
+      } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "Unable to retrieve saved match.",
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoadingMatch(false);
+        }
+      }
+    }
+
+    loadSavedMatch();
+
+    return () => {
+      controller.abort();
+    };
+  }, [jobId, retryCount]);
+
+  // Retry retrieving a saved match without calling OpenAI
+
+  function retryLoad() {
+    setLoadError("");
+    setIsLoadingMatch(true);
+    setRetryCount((previous) => previous + 1);
+  }
+
+  // Generate a new match using OpenAI
 
   async function handleMatch() {
     try {
       setIsMatching(true);
       setError("");
 
-      const response = await fetch(`/api/jobs/${jobId}/match`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
+      const response = await fetch(
+        `/api/jobs/${jobId}/match`,
+        {
+          method: "POST",
         },
-        body: JSON.stringify({
-          jobId,
-        }),
-      });
+      );
 
-      const data: MatchApiResponse | MatchResult = await response.json();
+      const data: MatchApiResponse =
+        await response.json();
 
       if (!response.ok) {
-        const errorMessage =
-          "error" in data && typeof data.error === "string"
-            ? data.error
-            : "Unable to analyse this job.";
-
-        throw new Error(errorMessage);
+        throw new Error(
+          data.error || "Unable to analyse this job.",
+        );
       }
 
-      /*
-       * This supports any of these API response shapes:
-       *
-       * { result: matchResult }
-       * { match: matchResult }
-       * matchResult
-       */
-      let result: MatchResult;
-
-      if ("result" in data && data.result) {
-        result = data.result;
-      } else if ("match" in data && data.match) {
-        result = data.match;
-      } else {
-        result = data as MatchResult;
+      if (
+        !data.result ||
+        typeof data.result.matchScore !== "number" ||
+        typeof data.result.recommendation !== "string"
+      ) {
+        throw new Error(
+          "The match API returned an invalid result.",
+        );
       }
 
-      if (typeof result.matchScore !== "number") {
-        throw new Error("The match API returned an invalid result.");
-      }
-
-      setMatchResult(result);
+      setMatchResult(data.result);
     } catch (error) {
       setError(
         error instanceof Error
@@ -173,13 +258,48 @@ export default function MatchAnalysis({ jobId }: { jobId: number }) {
 
   return (
     <section className="rounded-2xl bg-white p-6 shadow-sm">
-      <h2 className="text-xl font-bold text-gray-900">Resume Match</h2>
+      <h2 className="text-xl font-bold text-gray-900">
+        Resume Match
+      </h2>
 
-      {!matchResult && (
+      {/* Loading saved match */}
+
+      {isLoadingMatch && (
+        <div className="mt-5 flex items-center gap-3">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-gray-200 border-t-blue-600" />
+
+          <p className="text-sm text-gray-500">
+            Loading saved match...
+          </p>
+        </div>
+      )}
+
+      {/* Saved match retrieval error */}
+
+      {loadError && (
+        <div className="mt-4 rounded-lg bg-red-50 p-3">
+          <p className="text-sm text-red-700">
+            {loadError}
+          </p>
+
+          <button
+            type="button"
+            onClick={retryLoad}
+            className="mt-3 text-sm font-medium text-blue-600 hover:underline"
+          >
+            Retry loading saved match
+          </button>
+        </div>
+      )}
+
+      {/* No existing match */}
+
+      {!isLoadingMatch && !loadError && !matchResult && (
         <>
           <p className="mt-3 text-sm leading-6 text-gray-600">
-            Compare this job with your saved resume to identify matching
-            skills, missing skills and suggested improvements.
+            Compare this job with your saved resume to
+            identify matching skills, missing skills and
+            suggested improvements.
           </p>
 
           <button
@@ -188,10 +308,14 @@ export default function MatchAnalysis({ jobId }: { jobId: number }) {
             disabled={isMatching}
             className="mt-5 w-full rounded-lg bg-blue-600 px-4 py-3 font-medium text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isMatching ? "Analysing Match..." : "Analyse Match"}
+            {isMatching
+              ? "Analysing Match..."
+              : "Analyse Match"}
           </button>
         </>
       )}
+
+      {/* Match generation error */}
 
       {error && (
         <div className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
@@ -199,11 +323,15 @@ export default function MatchAnalysis({ jobId }: { jobId: number }) {
         </div>
       )}
 
-      {matchResult && (
+      {/* Display match results */}
+
+      {!isLoadingMatch && matchResult && (
         <div className="mt-5 space-y-6">
           <div className="flex items-center justify-between gap-4">
             <div>
-              <p className="text-sm text-gray-500">Match score</p>
+              <p className="text-sm text-gray-500">
+                Match score
+              </p>
 
               <p className="mt-1 text-4xl font-bold text-gray-900">
                 {matchResult.matchScore}%
@@ -215,26 +343,38 @@ export default function MatchAnalysis({ jobId }: { jobId: number }) {
                 matchResult.matchScore,
               )}`}
             >
-              {formatRecommendation(matchResult.recommendation)}
+              {formatRecommendation(
+                matchResult.recommendation,
+              )}
             </span>
           </div>
 
+          {/* Summary */}
+
           <div>
-            <h3 className="font-semibold text-gray-900">Summary</h3>
+            <h3 className="font-semibold text-gray-900">
+              Summary
+            </h3>
 
             <p className="mt-2 text-sm leading-6 text-gray-700">
               {matchResult.summary}
             </p>
           </div>
 
+          {/* Matched skills */}
+
           <div>
-            <h3 className="font-semibold text-gray-900">Matched skills</h3>
+            <h3 className="font-semibold text-gray-900">
+              Matched skills
+            </h3>
 
             <ResultList
               items={matchResult.matchedSkills}
               emptyMessage="No matching skills were identified."
             />
           </div>
+
+          {/* Missing required skills */}
 
           <div>
             <h3 className="font-semibold text-gray-900">
@@ -247,6 +387,8 @@ export default function MatchAnalysis({ jobId }: { jobId: number }) {
             />
           </div>
 
+          {/* Transferable skills */}
+
           <div>
             <h3 className="font-semibold text-gray-900">
               Transferable skills
@@ -258,14 +400,20 @@ export default function MatchAnalysis({ jobId }: { jobId: number }) {
             />
           </div>
 
+          {/* Key strengths */}
+
           <div>
-            <h3 className="font-semibold text-gray-900">Key strengths</h3>
+            <h3 className="font-semibold text-gray-900">
+              Key strengths
+            </h3>
 
             <ResultList
               items={matchResult.strengths}
               emptyMessage="No specific strengths were identified."
             />
           </div>
+
+          {/* Suggested resume changes */}
 
           <div>
             <h3 className="font-semibold text-gray-900">
@@ -278,16 +426,23 @@ export default function MatchAnalysis({ jobId }: { jobId: number }) {
             />
           </div>
 
+          {/* Interview questions */}
+
           <div>
             <h3 className="font-semibold text-gray-900">
               Interview questions
             </h3>
 
             <ResultList
-              items={matchResult.interviewPreparation?.likelyQuestions}
+              items={
+                matchResult.interviewPreparation
+                  ?.likelyQuestions
+              }
               emptyMessage="No interview questions were generated."
             />
           </div>
+
+          {/* Reanalyse match */}
 
           <button
             type="button"
@@ -295,7 +450,9 @@ export default function MatchAnalysis({ jobId }: { jobId: number }) {
             disabled={isMatching}
             className="w-full rounded-lg border border-blue-600 px-4 py-3 font-medium text-blue-600 transition hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isMatching ? "Analysing Again..." : "Run Match Again"}
+            {isMatching
+              ? "Analysing Again..."
+              : "Run Match Again"}
           </button>
         </div>
       )}

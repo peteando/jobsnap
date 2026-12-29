@@ -164,6 +164,11 @@ ${jobAd}
 
     const parsed = parsedData as Partial<ParsedJob>;
 
+    console.log("EXTRACTED SKILLS:", {
+  requiredSkills: parsed.requiredSkills,
+  preferredSkills: parsed.preferredSkills,
+});
+
     if (
       typeof parsed.title !== "string" ||
       !parsed.title.trim()

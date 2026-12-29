@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { Poppins } from "next/font/google";
 import "./globals.css";
-import Header from "./components/Header";
+// import Header from "./components/Header";
+import HeaderNew from "./components/HeaderNew";
 
 
 
@@ -27,7 +28,8 @@ export default function RootLayout({
       className={`${poppins.variable} ${poppins.variable} h-full antialiased`}
     >
        <body className="min-h-full flex flex-col">
-        <Header />
+        {/* <Header /> */}
+        <HeaderNew/>
 
         <main className="flex-1">
           {children}

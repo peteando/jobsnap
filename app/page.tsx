@@ -1,6 +1,8 @@
 
-import PasteJobForm from "./components/PasteJobForm";
-import Hero from "./components/Hero"
+
+// import Hero from "./components/Hero";
+import HeroNew from "./components/HeroNew";
+
 import Jobs from "./components/Jobs";
 
 export default function Home() {
@@ -10,9 +12,11 @@ export default function Home() {
     
       <div >
        
-        <Hero/>
+        {/* <Hero/> */}
+        
+        <HeroNew/>
 
-        <PasteJobForm />
+        
         <Jobs/>
 
         
