@@ -1,289 +1,8 @@
-// import Link from "next/link";
-// import { notFound } from "next/navigation";
-// import { desc, eq } from "drizzle-orm";
-
-// import { db } from "@/db";
-// import { jobs } from "@/db/jobs";
-// import { coverLetters } from "@/db/coverLetters";
-
-// import MatchAnalysis from "./MatchAnalysis";
-// import CoverLetterGenerator from "../../components/cover-letter-generator";
-
-// function DetailList({
-//   items,
-//   emptyMessage,
-// }: {
-//   items: string[] | null | undefined;
-//   emptyMessage: string;
-// }) {
-//   if (!items || items.length === 0) {
-//     return <p className="mt-4 text-gray-500">{emptyMessage}</p>;
-//   }
-
-//   return (
-//     <ul className="mt-4 space-y-3">
-//       {items.map((item, index) => (
-//         <li key={`${item}-${index}`} className="flex gap-3 text-gray-700">
-//           <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-blue-500" />
-
-//           <span className="leading-7">{item}</span>
-//         </li>
-//       ))}
-//     </ul>
-//   );
-// }
-
-// function SkillList({
-//   skills,
-//   emptyMessage,
-// }: {
-//   skills: string[] | null | undefined;
-//   emptyMessage: string;
-// }) {
-//   if (!skills || skills.length === 0) {
-//     return <p className="mt-4 text-gray-500">{emptyMessage}</p>;
-//   }
-
-//   return (
-//     <div className="mt-4 flex flex-wrap gap-2">
-//       {skills.map((skill, index) => (
-//         <span
-//           key={`${skill}-${index}`}
-//           className="rounded-full bg-blue-100 px-3 py-1 text-sm font-medium text-blue-700"
-//         >
-//           {skill}
-//         </span>
-//       ))}
-//     </div>
-//   );
-// }
-
-// export default async function JobPage({
-//   params,
-// }: {
-//   params: Promise<{ id: string }>;
-// }) {
-//   const { id } = await params;
-
-//   const jobId = Number(id);
-
-//   if (!Number.isInteger(jobId) || jobId <= 0) {
-//     notFound();
-//   }
-
-//   const [job] = await db
-//     .select()
-//     .from(jobs)
-//     .where(eq(jobs.id, jobId))
-//     .limit(1);
-
-//   if (!job) {
-//     notFound();
-//   }
-
-//   const [existingCoverLetter] = await db
-//     .select()
-//     .from(coverLetters)
-//     .where(eq(coverLetters.jobId, jobId))
-//     .orderBy(desc(coverLetters.updatedAt))
-//     .limit(1);
-
-//   const initialCoverLetter = existingCoverLetter
-//     ? {
-//         id: existingCoverLetter.id,
-//         jobId: existingCoverLetter.jobId,
-//         resumeId: existingCoverLetter.resumeId,
-//         content: existingCoverLetter.content,
-//         tone: existingCoverLetter.tone,
-//         createdAt: existingCoverLetter.createdAt.toISOString(),
-//         updatedAt: existingCoverLetter.updatedAt.toISOString(),
-//       }
-//     : null;
-
-//   return (
-//     <main className="min-h-screen bg-gray-100 py-12">
-//       <div className="mx-auto max-w-6xl px-6">
-//         <Link
-//           href="/dashboard"
-//           className="text-sm font-medium text-blue-600 hover:text-blue-700"
-//         >
-//           ← Back to jobs
-//         </Link>
-
-//         <section className="mt-6 rounded-2xl bg-white p-8 shadow-sm">
-//           <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
-//             <div>
-//               <h1 className="text-3xl font-bold text-gray-900">
-//                 {job.title}
-//               </h1>
-
-//               <p className="mt-2 text-lg text-gray-600">
-//                 {job.company || "Company not provided"}
-//               </p>
-
-//               <p className="mt-1 text-gray-500">
-//                 {job.location || "Location not provided"}
-//               </p>
-//             </div>
-
-//             <span className="w-fit rounded-full bg-blue-100 px-4 py-2 text-sm font-medium capitalize text-blue-700">
-//               {job.status || "Saved"}
-//             </span>
-//           </div>
-
-//           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-//             <div className="rounded-xl bg-gray-50 p-4">
-//               <p className="text-sm text-gray-500">Salary</p>
-
-//               <p className="mt-1 font-semibold text-gray-900">
-//                 {job.salary || "Not provided"}
-//               </p>
-//             </div>
-
-//             <div className="rounded-xl bg-gray-50 p-4">
-//               <p className="text-sm text-gray-500">Employment type</p>
-
-//               <p className="mt-1 font-semibold text-gray-900">
-//                 {job.employmentType || "Not provided"}
-//               </p>
-//             </div>
-
-//             <div className="rounded-xl bg-gray-50 p-4">
-//               <p className="text-sm text-gray-500">Seniority level</p>
-
-//               <p className="mt-1 font-semibold text-gray-900">
-//                 {job.seniorityLevel || "Not provided"}
-//               </p>
-//             </div>
-
-//             <div className="rounded-xl bg-gray-50 p-4">
-//               <p className="text-sm text-gray-500">Status</p>
-
-//               <p className="mt-1 font-semibold capitalize text-gray-900">
-//                 {job.status || "Saved"}
-//               </p>
-//             </div>
-
-//             <div className="rounded-xl bg-gray-50 p-4">
-//               <p className="text-sm text-gray-500">Saved</p>
-
-//               <p className="mt-1 font-semibold text-gray-900">
-//                 {job.createdAt
-//                   ? new Date(job.createdAt).toLocaleDateString("en-AU")
-//                   : "Unknown"}
-//               </p>
-//             </div>
-//           </div>
-//         </section>
-
-//         <section className="mt-8 grid gap-8 lg:grid-cols-3">
-//           <div className="space-y-8 lg:col-span-2">
-//             <section className="rounded-2xl bg-white p-6 shadow-sm">
-//               <h2 className="text-xl font-bold text-gray-900">
-//                 Full Job Description
-//               </h2>
-
-//               <p className="mt-4 whitespace-pre-wrap leading-7 text-gray-700">
-//                 {job.description || "No job description was saved."}
-//               </p>
-//             </section>
-
-//             <section className="rounded-2xl bg-white p-6 shadow-sm">
-//               <h2 className="text-xl font-bold text-gray-900">
-//                 Responsibilities
-//               </h2>
-
-//               <DetailList
-//                 items={job.responsibilities}
-//                 emptyMessage="No responsibilities were extracted."
-//               />
-//             </section>
-
-//             <section className="rounded-2xl bg-white p-6 shadow-sm">
-//               <h2 className="text-xl font-bold text-gray-900">
-//                 Qualifications
-//               </h2>
-
-//               <DetailList
-//                 items={job.qualifications}
-//                 emptyMessage="No qualifications were extracted."
-//               />
-//             </section>
-
-//             <CoverLetterGenerator
-//               jobId={job.id}
-//               initialCoverLetter={initialCoverLetter}
-//             />
-
-//             <section className="rounded-2xl bg-white p-6 shadow-sm">
-//               <h2 className="text-xl font-bold text-gray-900">My Notes</h2>
-
-//               <p className="mt-2 text-sm text-gray-500">
-//                 Notes saving can be added after the main job and matching flow
-//                 works.
-//               </p>
-
-//               <textarea
-//                 placeholder="Add notes about this job..."
-//                 className="mt-4 min-h-[180px] w-full rounded-xl border border-gray-200 p-4 text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
-//               />
-//             </section>
-//           </div>
-
-//           <aside className="space-y-8">
-//             <section className="rounded-2xl bg-white p-6 shadow-sm">
-//               <h2 className="text-xl font-bold text-gray-900">
-//                 Required Skills
-//               </h2>
-
-//               <SkillList
-//                 skills={job.requiredSkills}
-//                 emptyMessage="No required skills were extracted."
-//               />
-//             </section>
-
-//             <section className="rounded-2xl bg-white p-6 shadow-sm">
-//               <h2 className="text-xl font-bold text-gray-900">
-//                 Preferred Skills
-//               </h2>
-
-//               <SkillList
-//                 skills={job.preferredSkills}
-//                 emptyMessage="No preferred skills were extracted."
-//               />
-//             </section>
-
-//             <MatchAnalysis jobId={job.id} />
-
-//             <section className="rounded-2xl bg-white p-6 shadow-sm">
-//               <h2 className="text-xl font-bold text-gray-900">Actions</h2>
-
-//               <div className="mt-4 space-y-3">
-//                 <button
-//                   type="button"
-//                   className="w-full rounded-lg border border-gray-300 px-4 py-3 font-medium text-gray-800 transition hover:bg-gray-50"
-//                 >
-//                   Update Status
-//                 </button>
-
-//                 <button
-//                   type="button"
-//                   className="w-full rounded-lg border border-gray-300 px-4 py-3 font-medium text-gray-800 transition hover:bg-gray-50"
-//                 >
-//                   Create Interview Prep
-//                 </button>
-//               </div>
-//             </section>
-//           </aside>
-//         </section>
-//       </div>
-//     </main>
-//   );
-// }
-
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { auth } from "@clerk/nextjs/server";
+import { and, desc, eq, isNull, or } from "drizzle-orm";
+
 import {
   ArrowLeft,
   BriefcaseBusiness,
@@ -301,6 +20,7 @@ import {
 
 import { db } from "@/db";
 import { jobs } from "@/db/jobs";
+import { resumes } from "@/db/resumes";
 import { coverLetters } from "@/db/coverLetters";
 
 import MatchAnalysis from "./MatchAnalysis";
@@ -312,7 +32,8 @@ const panelClass =
 const headingClass =
   "flex items-center gap-3 text-xl font-semibold tracking-tight text-slate-900";
 
-const headingIconClass = "h-5 w-5 shrink-0 text-violet-600";
+const headingIconClass =
+  "h-5 w-5 shrink-0 text-violet-600";
 
 const statusStyles: Record<string, string> = {
   saved: "border-slate-200 bg-slate-100 text-slate-700",
@@ -344,7 +65,10 @@ function DetailList({
             className="mt-2.5 h-1.5 w-1.5 shrink-0 rounded-full bg-violet-500"
             aria-hidden="true"
           />
-          <span className="min-w-0 break-words leading-7">{item}</span>
+
+          <span className="min-w-0 break-words leading-7">
+            {item}
+          </span>
         </li>
       ))}
     </ul>
@@ -381,30 +105,82 @@ export default async function JobPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const { id } = await params;
+  // 1. Get authenticated Clerk user
 
-  const jobId = Number(id);
+  const { userId } = await auth();
 
-  if (!Number.isInteger(jobId) || jobId <= 0) {
+  if (!userId) {
     notFound();
   }
+
+  // 2. Get and validate job ID from URL
+
+  const { id } = await params;
+  const jobId = Number(id);
+
+  if (
+    !Number.isInteger(jobId) ||
+    jobId <= 0 ||
+    jobId > 2147483647
+  ) {
+    notFound();
+  }
+
+  // 3. Retrieve job only if it belongs to this user
 
   const [job] = await db
     .select()
     .from(jobs)
-    .where(eq(jobs.id, jobId))
+    .where(
+      and(
+        eq(jobs.id, jobId),
+        eq(jobs.userId, userId)
+      )
+    )
     .limit(1);
+
+  // Job does not exist or belongs to another user
 
   if (!job) {
     notFound();
   }
 
+  // 4. Retrieve the latest cover letter for this user's job
+  // Any linked resume must also belong to this user
+
   const [existingCoverLetter] = await db
-    .select()
+    .select({
+      id: coverLetters.id,
+      jobId: coverLetters.jobId,
+      resumeId: coverLetters.resumeId,
+      content: coverLetters.content,
+      tone: coverLetters.tone,
+      createdAt: coverLetters.createdAt,
+      updatedAt: coverLetters.updatedAt,
+    })
     .from(coverLetters)
-    .where(eq(coverLetters.jobId, jobId))
+    .innerJoin(
+      jobs,
+      eq(coverLetters.jobId, jobs.id)
+    )
+    .leftJoin(
+      resumes,
+      eq(coverLetters.resumeId, resumes.id)
+    )
+    .where(
+      and(
+        eq(coverLetters.jobId, jobId),
+        eq(jobs.userId, userId),
+        or(
+          isNull(coverLetters.resumeId),
+          eq(resumes.userId, userId)
+        )
+      )
+    )
     .orderBy(desc(coverLetters.updatedAt))
     .limit(1);
+
+  // 5. Prepare cover letter for client component
 
   const initialCoverLetter = existingCoverLetter
     ? {
@@ -425,15 +201,22 @@ export default async function JobPage({
   return (
     <main className="min-h-screen bg-slate-50 py-8 sm:py-12">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+
+        {/* Back navigation */}
+
         <Link
-          href="/dashboard"
+          href="/"
           className="inline-flex items-center gap-2 rounded-md text-sm font-medium text-slate-600 transition hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:ring-offset-4"
         >
-          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          <ArrowLeft
+            className="h-4 w-4"
+            aria-hidden="true"
+          />
           Back to jobs
         </Link>
 
         {/* Job header */}
+
         <section className={`mt-6 ${panelClass}`}>
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 items-start gap-4 sm:gap-5">
@@ -459,6 +242,7 @@ export default async function JobPage({
                       className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
                       aria-hidden="true"
                     />
+
                     <span className="break-words">
                       {job.location || "Location not provided"}
                     </span>
@@ -469,6 +253,7 @@ export default async function JobPage({
                       className="mt-0.5 h-4 w-4 shrink-0 text-slate-400"
                       aria-hidden="true"
                     />
+
                     <span className="break-words font-medium text-slate-800">
                       {job.salary || "Not provided"}
                     </span>
@@ -484,9 +269,12 @@ export default async function JobPage({
                 className="mr-2 h-1.5 w-1.5 rounded-full bg-current"
                 aria-hidden="true"
               />
+
               {job.status || "Saved"}
             </span>
           </div>
+
+          {/* Job information */}
 
           <div className="mt-8 grid gap-4 border-t border-slate-100 pt-6 sm:grid-cols-2 lg:grid-cols-3">
             <div className="flex items-start gap-3 rounded-xl bg-slate-50 p-4">
@@ -494,10 +282,12 @@ export default async function JobPage({
                 className="mt-0.5 h-5 w-5 shrink-0 text-violet-500"
                 aria-hidden="true"
               />
+
               <div className="min-w-0">
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
                   Employment type
                 </p>
+
                 <p className="mt-1 break-words text-sm font-semibold text-slate-800">
                   {job.employmentType || "Not provided"}
                 </p>
@@ -509,10 +299,12 @@ export default async function JobPage({
                 className="mt-0.5 h-5 w-5 shrink-0 text-violet-500"
                 aria-hidden="true"
               />
+
               <div className="min-w-0">
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
                   Seniority level
                 </p>
+
                 <p className="mt-1 break-words text-sm font-semibold text-slate-800">
                   {job.seniorityLevel || "Not provided"}
                 </p>
@@ -524,10 +316,12 @@ export default async function JobPage({
                 className="mt-0.5 h-5 w-5 shrink-0 text-violet-500"
                 aria-hidden="true"
               />
+
               <div className="min-w-0">
                 <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
                   Saved
                 </p>
+
                 <p className="mt-1 text-sm font-semibold text-slate-800">
                   {job.createdAt
                     ? new Date(job.createdAt).toLocaleDateString("en-AU")
@@ -539,7 +333,9 @@ export default async function JobPage({
         </section>
 
         <div className="mt-6 grid items-start gap-6 lg:grid-cols-3">
+
           {/* Main content */}
+
           <div className="min-w-0 space-y-6 lg:col-span-2">
             <section className={panelClass}>
               <h2 className={headingClass}>
@@ -585,10 +381,14 @@ export default async function JobPage({
               />
             </section>
 
+            {/* Cover letter generator */}
+
             <CoverLetterGenerator
               jobId={job.id}
               initialCoverLetter={initialCoverLetter}
             />
+
+            {/* Notes */}
 
             <section className={panelClass}>
               <h2 className={headingClass}>
@@ -613,6 +413,7 @@ export default async function JobPage({
           </div>
 
           {/* Sidebar */}
+
           <aside className="min-w-0 space-y-6">
             <section className={panelClass}>
               <h2 className={headingClass}>
@@ -644,7 +445,11 @@ export default async function JobPage({
               />
             </section>
 
+            {/* Resume match analysis */}
+
             <MatchAnalysis jobId={job.id} />
+
+            {/* Actions */}
 
             <section className={panelClass}>
               <h2 className={headingClass}>

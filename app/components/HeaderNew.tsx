@@ -1,5 +1,12 @@
 import Link from "next/link";
-import { BriefcaseBusiness, ChevronDown, Plus } from "lucide-react";
+import { BriefcaseBusiness, Plus } from "lucide-react";
+import {
+  Show,
+  SignInButton,
+  SignUpButton,
+  UserButton,
+} from "@clerk/nextjs";
+import { Suspense } from "react";
 
 const navigation = [
   {
@@ -19,7 +26,7 @@ const navigation = [
 export default function HeaderNew() {
   return (
     <header className="relative z-50 border-b border-white/10 bg-[#080b16]">
-      <div className="mx-auto flex h-18 max-w-7xl items-center justify-between px-6 lg:px-10">
+      <div className="mx-auto flex h-18 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-10">
         {/* Logo */}
         <Link
           href="/"
@@ -51,29 +58,43 @@ export default function HeaderNew() {
           ))}
         </nav>
 
-        {/* Right side */}
-        <div className="flex items-center gap-3">
-          <Link
-            href="/jobs/new"
-            className="hidden items-center gap-2 rounded-lg bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-400 sm:inline-flex"
-          >
-            <Plus className="h-4 w-4" />
-            Add job
-          </Link>
+        {/* Authentication */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          <Suspense>
+            {/* Signed out */}
+            <Show when="signed-out">
+              <SignInButton mode="modal">
+                <button
+                  type="button"
+                  className="cursor-pointer rounded-lg px-2 py-2 text-sm font-medium text-slate-300 transition hover:text-white sm:px-4"
+                >
+                  Sign in
+                </button>
+              </SignInButton>
 
-          <button
-            type="button"
-            className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] p-1.5 pr-3 text-sm text-white transition hover:bg-white/10"
-            aria-label="Open user menu"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-blue-500 text-xs font-semibold text-white">
-              PA
-            </span>
+              <SignUpButton mode="modal">
+                <button
+                  type="button"
+                  className="cursor-pointer rounded-lg bg-violet-500 px-3 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-400 sm:px-5"
+                >
+                  Sign up
+                </button>
+              </SignUpButton>
+            </Show>
 
-            <span className="hidden font-medium lg:inline">Peter</span>
+            {/* Signed in */}
+            <Show when="signed-in">
+              <Link
+                href="/jobs/new"
+                className="hidden items-center gap-2 rounded-lg bg-violet-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-violet-400 sm:inline-flex"
+              >
+                <Plus className="h-4 w-4" />
+                Add job
+              </Link>
 
-            <ChevronDown className="hidden h-4 w-4 text-slate-400 sm:block" />
-          </button>
+              <UserButton />
+            </Show>
+          </Suspense>
         </div>
       </div>
 
@@ -92,15 +113,18 @@ export default function HeaderNew() {
           </Link>
         ))}
 
-        <Link
-          href="/jobs/new"
-          className="ml-auto flex items-center gap-1 whitespace-nowrap px-3 py-3 text-sm font-semibold text-violet-300 sm:hidden"
-        >
-          <Plus className="h-4 w-4" />
-          Add job
-        </Link>
+        <Suspense>
+          <Show when="signed-in">
+            <Link
+              href="/jobs/new"
+              className="ml-auto flex items-center gap-1 whitespace-nowrap px-3 py-3 text-sm font-semibold text-violet-300 sm:hidden"
+            >
+              <Plus className="h-4 w-4" />
+              Add job
+            </Link>
+          </Show>
+        </Suspense>
       </nav>
     </header>
   );
 }
-

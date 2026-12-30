@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, desc } from "drizzle-orm";
+import { auth } from "@clerk/nextjs/server";
+import { and, eq, desc } from "drizzle-orm";
 import OpenAI from "openai";
 
 import { db } from "@/db";
 import { jobs } from "@/db/jobs";
 import { resumes } from "@/db/resumes";
+
 import {
   matches,
   type MatchRecommendation,
@@ -33,14 +35,16 @@ function getStringArray(value: unknown): string[] {
 }
 
 function getScore(value: unknown): number {
-  if (typeof value !== "number" || Number.isNaN(value)) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
     return 0;
   }
 
   return Math.max(0, Math.min(100, Math.round(value)));
 }
 
-function getRecommendation(value: unknown): MatchRecommendation {
+function getRecommendation(
+  value: unknown,
+): MatchRecommendation {
   const validRecommendations: MatchRecommendation[] = [
     "strong_match",
     "good_match",
@@ -72,13 +76,18 @@ function getObject(value: unknown): Record<string, unknown> {
 
 function normaliseMatchResult(value: unknown): MatchResult {
   const result = getObject(value);
-  const interviewPreparation = getObject(result.interviewPreparation);
+
+  const interviewPreparation = getObject(
+    result.interviewPreparation,
+  );
+
   const scoreBreakdown = getObject(result.scoreBreakdown);
 
   const matchScore = getScore(result.matchScore);
 
   return {
     matchScore,
+
     recommendation: getRecommendation(result.recommendation),
 
     summary:
@@ -96,18 +105,26 @@ function normaliseMatchResult(value: unknown): MatchResult {
       result.missingPreferredSkills,
     ),
 
-    transferableSkills: getStringArray(result.transferableSkills),
+    transferableSkills: getStringArray(
+      result.transferableSkills,
+    ),
 
-    experienceMatches: getStringArray(result.experienceMatches),
+    experienceMatches: getStringArray(
+      result.experienceMatches,
+    ),
+
     experienceGaps: getStringArray(result.experienceGaps),
 
     qualificationMatches: getStringArray(
       result.qualificationMatches,
     ),
 
-    qualificationGaps: getStringArray(result.qualificationGaps),
+    qualificationGaps: getStringArray(
+      result.qualificationGaps,
+    ),
 
     strengths: getStringArray(result.strengths),
+
     weaknesses: getStringArray(result.weaknesses),
 
     resumeKeywordsPresent: getStringArray(
@@ -126,7 +143,9 @@ function normaliseMatchResult(value: unknown): MatchResult {
       result.suggestedBulletPoints,
     ),
 
-    coverLetterFocus: getStringArray(result.coverLetterFocus),
+    coverLetterFocus: getStringArray(
+      result.coverLetterFocus,
+    ),
 
     interviewPreparation: {
       likelyQuestions: getStringArray(
@@ -144,59 +163,105 @@ function normaliseMatchResult(value: unknown): MatchResult {
 
     scoreBreakdown: {
       requiredSkills: getScore(scoreBreakdown.requiredSkills),
+
       preferredSkills: getScore(scoreBreakdown.preferredSkills),
+
       experience: getScore(scoreBreakdown.experience),
+
       qualifications: getScore(scoreBreakdown.qualifications),
-      responsibilities: getScore(scoreBreakdown.responsibilities),
-      keywordAlignment: getScore(scoreBreakdown.keywordAlignment),
+
+      responsibilities: getScore(
+        scoreBreakdown.responsibilities,
+      ),
+
+      keywordAlignment: getScore(
+        scoreBreakdown.keywordAlignment,
+      ),
     },
   };
 }
 
-// ========================================================
-// GET - Retrieve the latest saved match analysis
-// ========================================================
+// Retrieve an existing match analysis
 
 export async function GET(
   _request: NextRequest,
   context: RouteContext,
 ) {
   try {
-    // 1. Get the job ID from the URL
+    // 1. Get authenticated Clerk user
+
+    const { userId } = await auth();
+
+    if (!userId) {
+      return NextResponse.json(
+        {
+          error: "You must be signed in.",
+        },
+        { status: 401 },
+      );
+    }
+
+    // 2. Get and validate job ID from URL
 
     const { id } = await context.params;
     const jobId = Number(id);
 
-    if (!Number.isSafeInteger(jobId) || jobId <= 0) {
+    if (
+      !Number.isSafeInteger(jobId) ||
+      jobId <= 0 ||
+      jobId > 2147483647
+    ) {
       return NextResponse.json(
         {
           error: "Invalid job ID.",
         },
-        {
-          status: 400,
-        },
+        { status: 400 },
       );
     }
 
-    // 2. Retrieve the latest saved match for this job
+    // 3. Retrieve the latest match for a job owned by this user
 
     const [savedMatch] = await db
       .select({
+        jobId: jobs.id,
         result: matches.result,
         updatedAt: matches.updatedAt,
       })
-      .from(matches)
-      .where(eq(matches.jobId, jobId))
-      .orderBy(desc(matches.updatedAt))
+      .from(jobs)
+      .leftJoin(
+        matches,
+        eq(matches.jobId, jobs.id),
+      )
+      .where(
+        and(
+          eq(jobs.id, jobId),
+          eq(jobs.userId, userId),
+        ),
+      )
+      .orderBy(
+        desc(matches.updatedAt),
+        desc(matches.id),
+      )
       .limit(1);
 
-    // 3. Return the saved analysis or null if none exists
+    // 4. Reject missing jobs and jobs owned by another user
+
+    if (!savedMatch) {
+      return NextResponse.json(
+        {
+          error: "Job not found.",
+        },
+        { status: 404 },
+      );
+    }
+
+    // 5. Return saved analysis or null if not analysed yet
 
     return NextResponse.json(
       {
         success: true,
-        result: savedMatch?.result ?? null,
-        updatedAt: savedMatch?.updatedAt ?? null,
+        result: savedMatch.result ?? null,
+        updatedAt: savedMatch.updatedAt ?? null,
       },
       {
         headers: {
@@ -205,50 +270,69 @@ export async function GET(
       },
     );
   } catch (error) {
-    console.error("Error retrieving saved match:", error);
+    console.error(
+      "Error retrieving saved match:",
+      error instanceof Error ? error.name : "UnknownError",
+    );
 
     return NextResponse.json(
       {
         error: "Failed to retrieve saved match.",
       },
-      {
-        status: 500,
-      },
+      { status: 500 },
     );
   }
 }
 
-// ========================================================
-// POST - Generate and save a new match analysis
-// ========================================================
+// Generate and save a new match analysis
 
 export async function POST(
   _request: NextRequest,
   context: RouteContext,
 ) {
   try {
-    // 1. Get the job ID from the URL
+    // 1. Get authenticated Clerk user
+
+    const { userId } = await auth();
+
+    if (!userId) {
+      return NextResponse.json(
+        {
+          error: "You must be signed in to analyse a job.",
+        },
+        { status: 401 },
+      );
+    }
+
+    // 2. Get and validate job ID from URL
 
     const { id } = await context.params;
     const jobId = Number(id);
 
-    if (!Number.isInteger(jobId) || jobId <= 0) {
+    if (
+      !Number.isSafeInteger(jobId) ||
+      jobId <= 0 ||
+      jobId > 2147483647
+    ) {
       return NextResponse.json(
         {
           error: "Invalid job ID.",
         },
-        {
-          status: 400,
-        },
+        { status: 400 },
       );
     }
 
-    // 2. Retrieve the selected job from Neon
+    // 3. Retrieve job only if it belongs to this user
 
     const [job] = await db
       .select()
       .from(jobs)
-      .where(eq(jobs.id, jobId))
+      .where(
+        and(
+          eq(jobs.id, jobId),
+          eq(jobs.userId, userId),
+        ),
+      )
       .limit(1);
 
     if (!job) {
@@ -256,15 +340,11 @@ export async function POST(
         {
           error: "Job not found.",
         },
-        {
-          status: 404,
-        },
+        { status: 404 },
       );
     }
 
-    // 3. Retrieve the latest saved resume from Neon
-    // Single-user version only.
-    // Filter by authenticated user ID before supporting multiple users.
+    // 4. Retrieve the authenticated user's latest resume
 
     const [savedResume] = await db
       .select({
@@ -272,6 +352,7 @@ export async function POST(
         rawText: resumes.rawText,
       })
       .from(resumes)
+      .where(eq(resumes.userId, userId))
       .orderBy(
         desc(resumes.createdAt),
         desc(resumes.id),
@@ -283,13 +364,11 @@ export async function POST(
         {
           error: "Please save a resume before analysing a job.",
         },
-        {
-          status: 400,
-        },
+        { status: 400 },
       );
     }
 
-    // 4. Extract the original resume text
+    // 5. Extract original resume text
 
     const resumeText = savedResume.rawText?.trim();
 
@@ -299,46 +378,28 @@ export async function POST(
           error:
             "Your saved resume contains no text. Please upload it again.",
         },
-        {
-          status: 400,
-        },
+        { status: 400 },
       );
     }
 
-    // 5. Prepare job information for OpenAI
+    // 6. Prepare job information for OpenAI
 
     const jobInformation = {
       title: job.title,
       company: job.company,
       location: job.location,
       salary: job.salary,
-
-      employmentType:
-        "employmentType" in job ? job.employmentType : null,
-
-      seniorityLevel:
-        "seniorityLevel" in job ? job.seniorityLevel : null,
-
-      description:
-        "description" in job ? job.description : null,
-
-      rawJobAd:
-        "rawJobAd" in job ? job.rawJobAd : null,
-
-      requiredSkills:
-        "requiredSkills" in job ? job.requiredSkills : [],
-
-      preferredSkills:
-        "preferredSkills" in job ? job.preferredSkills : [],
-
-      responsibilities:
-        "responsibilities" in job ? job.responsibilities : [],
-
-      qualifications:
-        "qualifications" in job ? job.qualifications : [],
+      employmentType: job.employmentType,
+      seniorityLevel: job.seniorityLevel,
+      description: job.description,
+      rawJobAd: job.rawJobAd,
+      requiredSkills: job.requiredSkills,
+      preferredSkills: job.preferredSkills,
+      responsibilities: job.responsibilities,
+      qualifications: job.qualifications,
     };
 
-    // 6. Compare the job and resume using OpenAI
+    // 7. Compare job and resume using OpenAI
 
     const completion = await openai.chat.completions.create({
       model: "gpt-4.1-mini",
@@ -350,6 +411,7 @@ export async function POST(
       messages: [
         {
           role: "system",
+
           content: `
 You are an expert technical recruiter and resume analyst.
 
@@ -376,35 +438,26 @@ Return valid JSON only, using exactly this structure:
   "matchScore": 0,
   "recommendation": "weak_match",
   "summary": "",
-
   "matchedSkills": [],
   "missingRequiredSkills": [],
   "missingPreferredSkills": [],
   "transferableSkills": [],
-
   "experienceMatches": [],
   "experienceGaps": [],
-
   "qualificationMatches": [],
   "qualificationGaps": [],
-
   "strengths": [],
   "weaknesses": [],
-
   "resumeKeywordsPresent": [],
   "resumeKeywordsMissing": [],
-
   "suggestedResumeChanges": [],
   "suggestedBulletPoints": [],
-
   "coverLetterFocus": [],
-
   "interviewPreparation": {
     "likelyQuestions": [],
     "topicsToReview": [],
     "examplesToPrepare": []
   },
-
   "scoreBreakdown": {
     "requiredSkills": 0,
     "preferredSkills": 0,
@@ -428,6 +481,7 @@ resume align with the important words and phrases in the job advertisement.
 
         {
           role: "user",
+
           content: `
 JOB ADVERTISEMENT
 
@@ -441,7 +495,7 @@ ${resumeText}
       ],
     });
 
-    // 7. Extract the OpenAI response
+    // 8. Extract OpenAI response
 
     const responseContent =
       completion.choices[0]?.message?.content;
@@ -451,36 +505,46 @@ ${resumeText}
         {
           error: "The AI did not return a match result.",
         },
-        {
-          status: 502,
-        },
+        { status: 502 },
       );
     }
 
-    // 8. Convert the AI response into JSON
+    // 9. Convert AI response into JSON
 
     let rawResult: unknown;
 
     try {
       rawResult = JSON.parse(responseContent);
-    } catch (error) {
-      console.error("Could not parse AI response:", error);
-
+    } catch {
       return NextResponse.json(
         {
           error: "The AI returned invalid JSON.",
         },
-        {
-          status: 502,
-        },
+        { status: 502 },
       );
     }
 
-    // 9. Normalise and validate the match result
+    if (
+      typeof rawResult !== "object" ||
+      rawResult === null ||
+      Array.isArray(rawResult) ||
+      !("matchScore" in rawResult) ||
+      typeof rawResult.matchScore !== "number" ||
+      !Number.isFinite(rawResult.matchScore)
+    ) {
+      return NextResponse.json(
+        {
+          error: "The AI returned an invalid match result.",
+        },
+        { status: 502 },
+      );
+    }
+
+    // 10. Normalise and validate match result
 
     const parsedResult = normaliseMatchResult(rawResult);
 
-    // 10. Save the match analysis to Neon
+    // 11. Save match against the verified user's job
 
     const [savedMatch] = await db
       .insert(matches)
@@ -492,29 +556,47 @@ ${resumeText}
         result: parsedResult,
         updatedAt: new Date(),
       })
-      .returning();
+      .returning({
+        id: matches.id,
+        jobId: matches.jobId,
+        matchScore: matches.matchScore,
+        recommendation: matches.recommendation,
+        result: matches.result,
+        createdAt: matches.createdAt,
+        updatedAt: matches.updatedAt,
+      });
 
     if (!savedMatch) {
-      throw new Error("The database did not return the saved match.");
+      throw new Error(
+        "The database did not return the saved match.",
+      );
     }
 
-    // 11. Return the match analysis to the frontend
+    // 12. Return match analysis to frontend
 
-    return NextResponse.json({
-      success: true,
-      match: savedMatch,
-      result: parsedResult,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        match: savedMatch,
+        result: parsedResult,
+      },
+      {
+        headers: {
+          "Cache-Control": "private, no-store",
+        },
+      },
+    );
   } catch (error) {
-    console.error("Error analysing job match:", error);
+    console.error(
+      "Error analysing job match:",
+      error instanceof Error ? error.name : "UnknownError",
+    );
 
     return NextResponse.json(
       {
         error: "Failed to analyse the job match.",
       },
-      {
-        status: 500,
-      },
+      { status: 500 },
     );
   }
 }

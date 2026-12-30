@@ -9,6 +9,9 @@ import {
 export const jobs = pgTable("jobs", {
   id: serial("id").primaryKey(),
 
+  // Clerk user ID — identifies who owns this job
+  userId: text("user_id"),
+
   title: text("title").notNull(),
   company: text("company"),
   location: text("location"),

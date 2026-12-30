@@ -3,9 +3,20 @@ import { db } from "@/db";
 import { jobs } from "@/db/jobs";
 import { matches } from "@/db/matches";
 import { desc, eq } from "drizzle-orm";
+import { auth } from "@clerk/nextjs/server";
 
 export default async function Jobs() {
-  // 1. Find the latest match analysis for each job
+  // 1. Get authenticated user's Clerk ID
+
+  const { userId } = await auth();
+
+  // 2. Hide job cards if the user is signed out
+
+  if (!userId) {
+    return null;
+  }
+
+  // 3. Find the latest match analysis for each job
 
   const latestMatches = db
     .selectDistinctOn([matches.jobId], {
@@ -16,9 +27,9 @@ export default async function Jobs() {
     .orderBy(matches.jobId, desc(matches.updatedAt))
     .as("latest_matches");
 
-  // 2. Retrieve all jobs alongside their latest match score
+  // 4. Retrieve only jobs belonging to the signed-in user
 
-  const allJobs = await db
+  const userJobs = await db
     .select({
       id: jobs.id,
       title: jobs.title,
@@ -33,13 +44,14 @@ export default async function Jobs() {
       latestMatches,
       eq(jobs.id, latestMatches.jobId),
     )
+    .where(eq(jobs.userId, userId))
     .orderBy(desc(jobs.id));
 
-  // 3. Display job cards
+  // 5. Display job cards
 
   return (
     <div className="max-w-7xl mx-auto mt-20 mb-20 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 px-4">
-      {allJobs.map((job) => (
+      {userJobs.map((job) => (
         <JobCard
           key={job.id}
           job={{

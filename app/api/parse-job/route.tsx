@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { db } from "@/db";
 import { jobs } from "@/db/jobs";
+import { auth } from "@clerk/nextjs/server";
 
 const client = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
@@ -29,6 +30,20 @@ function isStringArray(value: unknown): value is string[] {
 
 export async function POST(request: Request) {
   try {
+    // Get authenticated user's Clerk ID
+    const { userId } = await auth();
+
+    // Prevent unauthenticated users from adding jobs
+    if (!userId) {
+      return Response.json(
+        {
+          success: false,
+          error: "You must be signed in to add a job",
+        },
+        { status: 401 }
+      );
+    }
+
     const body: unknown = await request.json();
 
     if (
@@ -62,6 +77,7 @@ export async function POST(request: Request) {
       throw new Error("OPENAI_API_KEY is not configured");
     }
 
+    // Extract structured job information using OpenAI
     const response = await client.responses.create({
       model: "gpt-4.1-mini",
 
@@ -122,9 +138,8 @@ Field instructions:
   Return each skill as a separate string.
 
 - preferredSkills:
-  Skills or experience described as preferred, desirable, advantageous,
+  Skills and experience described as preferred, desirable, advantageous,
   beneficial, or nice to have.
-  Return each item as a separate string.
 
 - responsibilities:
   The main duties and tasks the successful applicant will perform.
@@ -147,6 +162,7 @@ ${jobAd}
       throw new Error("OpenAI returned an empty response");
     }
 
+    // Remove Markdown formatting if present
     const cleaned = outputText
       .replace(/^```json\s*/i, "")
       .replace(/^```\s*/i, "")
@@ -157,18 +173,15 @@ ${jobAd}
 
     if (
       typeof parsedData !== "object" ||
-      parsedData === null
+      parsedData === null ||
+      Array.isArray(parsedData)
     ) {
       throw new Error("The parsed job response was not a valid object");
     }
 
     const parsed = parsedData as Partial<ParsedJob>;
 
-    console.log("EXTRACTED SKILLS:", {
-  requiredSkills: parsed.requiredSkills,
-  preferredSkills: parsed.preferredSkills,
-});
-
+    // Validate extracted job title
     if (
       typeof parsed.title !== "string" ||
       !parsed.title.trim()
@@ -176,9 +189,12 @@ ${jobAd}
       throw new Error("A job title could not be extracted");
     }
 
+    // Save job to Neon with authenticated user's Clerk ID
     const [newJob] = await db
       .insert(jobs)
       .values({
+        userId,
+
         title: parsed.title.trim(),
 
         company:
@@ -256,10 +272,7 @@ ${jobAd}
     return Response.json(
       {
         success: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Failed to parse and save job",
+        error: "Failed to parse and save job",
       },
       { status: 500 }
     );
